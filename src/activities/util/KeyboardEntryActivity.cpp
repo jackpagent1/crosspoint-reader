@@ -170,7 +170,10 @@ const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
     if (urlPanel) return URL_SNIPPET_LAYOUT;
     return shifted ? URL_SHIFT_LAYOUT : URL_LAYOUT;
   }
-  return fui::builtinKeyboardLayout(layoutId, shifted, false, /*numberRow=*/true, showLangKey);
+  const bool productivityEntry = title == "New task" || title == "Edit task" ||
+                               title == "Period or time" || title == "Subject" || title == "Room";
+return fui::builtinKeyboardLayout(layoutId, shifted, false, /*numberRow=*/!productivityEntry, showLangKey);
+
 }
 
 const fui::KeyboardKey* KeyboardEntryActivity::selectedKey() const {
