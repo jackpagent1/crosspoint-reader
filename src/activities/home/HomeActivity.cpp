@@ -1,5 +1,7 @@
 #include "HomeActivity.h"
 
+#include <BoardConfig.h>
+
 #include <Bitmap.h>
 #include <Epub.h>
 #include <FsHelpers.h>
@@ -22,6 +24,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
+#include "PiccoProductivity.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -598,7 +601,15 @@ void HomeActivity::onFileBrowserOpen() { activityManager.goToFileBrowser(); }
 
 void HomeActivity::onLibraryOpen() { activityManager.goToLibrary(); }
 
-void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
+void HomeActivity::onSettingsOpen() {
+  if (BoardConfig::isPicco()) {
+    if (auto activity = makeUniqueNoThrow<PiccoProductivity>(renderer, mappedInput)) {
+      startActivityForResult(std::move(activity), nullptr);
+      return;
+    }
+  }
+  activityManager.goToSettings();
+}
 
 void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
