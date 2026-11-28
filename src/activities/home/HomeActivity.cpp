@@ -496,7 +496,8 @@ void HomeActivity::render(RenderLock&&) {
         // The existing renderer handles the reader's cover caches, including fallbacks.
         coverRendered = false;
         coverBufferStored = false;
-        GUI.drawRecentBookCover(renderer, r, recentBooks, 0, coverRendered, coverBufferStored, false,
+        bool bufferRestored = false;
+        GUI.drawRecentBookCover(renderer, r, recentBooks, 0, coverRendered, coverBufferStored, bufferRestored,
                                 std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
       } else {
         UITheme::drawCenteredWrappedText(renderer, r, UI_10_FONT_ID, "Your library is ready", 2);
