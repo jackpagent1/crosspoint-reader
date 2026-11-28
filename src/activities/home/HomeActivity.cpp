@@ -184,19 +184,41 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
 }
 
 namespace {
-constexpr int piccoTiles = 12;
-constexpr const char* piccoLabels[piccoTiles] = {
-    "Read", "Library", "Files", "Timetable", "Tasks", "Flashcards",
-    "Focus", "News", "Connect", "Plugins", "Catalogues", "Settings"};
-Rect piccoTile(const GfxRenderer& renderer, int index) {
+constexpr int appCount = 6;
+constexpr const char* appLabels[appCount] = {"Timetable", "Tasks", "Focus", "Connect", "Plugins", "Files"};
+constexpr const char* navLabels[] = {"Home", "Library", "Apps", "Settings"};
+Rect piccoBody(const GfxRenderer& renderer) {
   const auto& m = UITheme::getInstance().getMetrics();
-  const Rect area = UITheme::getInstance().getContentArea(renderer);
-  const int top = std::max<int>(area.y, m.topPadding + m.headerHeight) + 8;
-  const int bottom = std::min<int>(area.y + area.height, renderer.getScreenHeight() - m.buttonHintsHeight) - 8;
-  const int width = (area.width - 16) / 3;
-  const int height = (bottom - top) / 4;
-  return Rect{area.x + 8 + (index % 3) * width + 3, top + (index / 3) * height + 3,
-              width - 6, height - 6};
+  const auto a = UITheme::getInstance().getContentArea(renderer);
+  const int top = std::max<int>(a.y, m.topPadding + m.headerHeight) + 8;
+  const int bottom = std::min<int>(a.y + a.height, renderer.getScreenHeight() - m.buttonHintsHeight) - 8;
+  const int navHeight = std::max(32, (bottom - top) / 7);
+  return Rect{a.x + 8, top, a.width - 16, bottom - top - navHeight - 8};
+}
+Rect piccoNav(const GfxRenderer& renderer, int i) {
+  const auto b = piccoBody(renderer);
+  const auto& m = UITheme::getInstance().getMetrics();
+  const auto a = UITheme::getInstance().getContentArea(renderer);
+  const int bottom = std::min<int>(a.y + a.height, renderer.getScreenHeight() - m.buttonHintsHeight) - 8;
+  const int w = b.width / 4;
+  return Rect{b.x + i * w + 1, b.y + b.height + 8, w - 2, bottom - b.y - b.height - 8};
+}
+Rect piccoApp(const GfxRenderer& renderer, int i) {
+  const auto b = piccoBody(renderer);
+  const int w = b.width / 2, h = b.height / 3;
+  return Rect{b.x + (i % 2) * w + 4, b.y + (i / 2) * h + 4, w - 8, h - 8};
+}
+Rect piccoCover(const GfxRenderer& renderer) {
+  const auto b = piccoBody(renderer);
+  const auto& m = UITheme::getInstance().getMetrics();
+  return Rect{b.x, b.y, b.width, std::min<int>(b.height * 3 / 4, m.homeCoverTileHeight)};
+}
+Rect piccoRead(const GfxRenderer& renderer) {
+  const auto b = piccoBody(renderer); const auto c = piccoCover(renderer);
+  return Rect{b.x + 4, c.y + c.height + 4, b.width - 8, b.y + b.height - c.y - c.height - 8};
+}
+bool piccoHit(const Rect& r, int x, int y) {
+  return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
 }
 }  // namespace
 
@@ -206,6 +228,7 @@ void HomeActivity::onEnter() {
   hasPlugins = SETTINGS.pluginsEnabled != 0;
   if (BoardConfig::isPicco()) {
     loadRecentBooks(1);
+    resolveGridCoverPaths();
     hasContinueReading = !recentBooks.empty();
     selectorIndex = 0;
     requestUpdate();
@@ -279,45 +302,60 @@ void HomeActivity::freeCoverBuffer() {
 
 void HomeActivity::loop() {
   if (BoardConfig::isPicco()) {
-    auto open = [this](int i) {
-      if (i >= 3 && i <= 7) {
-        if (auto activity = makeUniqueNoThrow<PiccoProductivity>(renderer, mappedInput, i - 3)) {
-          startActivityForResult(std::move(activity), nullptr);
+    const bool apps = selectorIndex >= 100;
+    const int base = apps ? 100 : 0;
+    const int count = apps ? appCount + 4 : 5;
+    const int navStart = apps ? appCount : 1;
+    auto open = [this, apps, navStart](int i) {
+      if (i >= navStart) {
+        switch (i - navStart) {
+          case 0: selectorIndex = 0; requestUpdate(); break;
+          case 1: onLibraryOpen(); break;
+          case 2: selectorIndex = 100; requestUpdate(); break;
+          case 3: onSettingsOpen(); break;
+          default: break;
         }
         return;
       }
-      switch (i) {
-        case 0: if (!recentBooks.empty()) onRecentBookSelected(recentBooks.front().path); else onLibraryOpen(); break;
-        case 1: onLibraryOpen(); break;
-        case 2: onFileBrowserOpen(); break;
-        case 8: onFileTransferOpen(); break;
-        case 9: onPluginsOpen(); break;
-        case 10: onOpdsBrowserOpen(); break;
-        case 11: onSettingsOpen(); break;
-        default: break;
+      if (!apps) {
+        if (!recentBooks.empty()) onRecentBookSelected(recentBooks.front().path);
+        else onLibraryOpen();
+        return;
       }
+      if (i < 3) {
+        if (auto activity = makeUniqueNoThrow<PiccoProductivity>(renderer, mappedInput, i)) {
+          startActivityForResult(std::move(activity), nullptr);
+        }
+      } else if (i == 3) onFileTransferOpen();
+      else if (i == 4) onPluginsOpen();
+      else if (i == 5) onFileBrowserOpen();
     };
     int x = 0, y = 0;
     if (mappedInput.wasScreenTapped(x, y)) {
-      for (int i = 0; i < piccoTiles; ++i) {
-        const auto r = piccoTile(renderer, i);
-        if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) {
-          selectorIndex = i;
-          open(i);
-          return;
+      for (int i = 0; i < 4; ++i) {
+        if (piccoHit(piccoNav(renderer, i), x, y)) { open(navStart + i); return; }
+      }
+      if (apps) {
+        for (int i = 0; i < appCount; ++i) {
+          if (piccoHit(piccoApp(renderer, i), x, y)) { selectorIndex = base + i; open(i); return; }
         }
+      } else if (piccoHit(piccoCover(renderer), x, y) || piccoHit(piccoRead(renderer), x, y)) {
+        open(0); return;
       }
     }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) { open(selectorIndex); return; }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) { open(0); return; }
-    auto move = [this](int delta) {
-      selectorIndex = (selectorIndex + delta + piccoTiles) % piccoTiles;
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) { open(selectorIndex - base); return; }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      if (apps) { selectorIndex = 0; requestUpdate(); } else open(0);
+      return;
+    }
+    auto move = [this, base, count](int delta) {
+      selectorIndex = base + (selectorIndex - base + delta + count) % count;
       requestUpdate();
     };
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [&move] { move(-1); });
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [&move] { move(1); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [&move] { move(-3); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [&move] { move(3); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [&move] { move(-1); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [&move] { move(1); });
     return;
   }
   const int menuCount = getMenuItemCount();
@@ -438,20 +476,43 @@ void HomeActivity::loop() {
 void HomeActivity::render(RenderLock&&) {
   if (BoardConfig::isPicco()) {
     const auto& m = UITheme::getInstance().getMetrics();
+    const bool apps = selectorIndex >= 100;
+    const int selected = selectorIndex - (apps ? 100 : 0);
+    const int navStart = apps ? appCount : 1;
     renderer.clearScreen();
-    GUI.drawHeader(renderer, Rect{0, m.topPadding, renderer.getScreenWidth(), m.headerHeight}, "Home", nullptr, false);
-    for (int i = 0; i < piccoTiles; ++i) {
-      const auto r = piccoTile(renderer, i);
-      const bool selected = selectorIndex == i;
+    GUI.drawHeader(renderer, Rect{0, m.topPadding, renderer.getScreenWidth(), m.headerHeight},
+                   apps ? "Apps" : "Home", nullptr, false);
+    auto tile = [this](Rect r, const char* label, bool selected) {
       if (selected) renderer.fillRect(r.x, r.y, r.width, r.height);
       else renderer.drawRect(r.x, r.y, r.width, r.height);
-      const char* label = (i == 0 && !recentBooks.empty()) ? "Continue reading" : piccoLabels[i];
       UITheme::drawCenteredWrappedText(renderer, r, UI_10_FONT_ID, label, 2, !selected);
+    };
+    if (apps) {
+      for (int i = 0; i < appCount; ++i) tile(piccoApp(renderer, i), appLabels[i], selected == i);
+    } else {
+      const auto r = piccoCover(renderer);
+      if (!recentBooks.empty()) {
+        coverRectX = r.x; coverRectY = r.y; coverRectW = r.width; coverRectH = r.height;
+        // The existing renderer handles the reader's cover caches, including fallbacks.
+        coverRendered = false;
+        coverBufferStored = false;
+        GUI.drawRecentBookCover(renderer, r, recentBooks, 0, coverRendered, coverBufferStored, false,
+                                std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
+      } else {
+        UITheme::drawCenteredWrappedText(renderer, r, UI_10_FONT_ID, "Your library is ready", 2);
+      }
+      tile(piccoRead(renderer), recentBooks.empty() ? "Open library" : "Continue reading", selected == 0);
     }
-    const auto labels = mappedInput.mapLabels("Read", tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
+    for (int i = 0; i < 4; ++i) tile(piccoNav(renderer, i), navLabels[i], selected == navStart + i);
+    const auto labels = mappedInput.mapLabels(apps ? "Home" : "Read", tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
     firstRenderDone = true;
+    if (!apps && !recentsLoaded && !recentsLoading && !recentBooks.empty()) {
+      const int h = GUI.homeCoverThumbHeight(renderer);
+      loadRecentCovers(h > 0 ? h : m.homeCoverHeight);
+      requestUpdate();
+    }
     return;
   }
   const auto& metrics = UITheme::getInstance().getMetrics();

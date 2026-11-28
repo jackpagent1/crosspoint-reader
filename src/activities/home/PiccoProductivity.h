@@ -131,9 +131,7 @@ class PiccoProductivity final : public UiListActivity {
         add("Tasks", std::to_string(std::count_if(tasks.begin(), tasks.end(), [](const std::string& t) {
               return field(t, 0) != "1";
             })) + " open");
-        add("Flashcards", std::to_string(cards.size()) + " cards");
         add("Focus timer", running ? clockText() : "Study");
-        add("Offline news", std::to_string(news.size()) + " articles");
         add("Device settings");
         break;
       case Page::Tasks:
@@ -249,7 +247,7 @@ class PiccoProductivity final : public UiListActivity {
     }
   }
   void reload() {
-    tasks = load("tasks.tsv"); cards = load("cards.tsv"); lessons = load("timetable.tsv"); news = load("news.tsv");
+    tasks = load("tasks.tsv"); lessons = load("timetable.tsv");
     card = 0; revealed = false;
     auto stats = load("focus.tsv");
     if (!stats.empty()) {
@@ -317,9 +315,9 @@ class PiccoProductivity final : public UiListActivity {
     auto index = static_cast<size_t>(i);
     switch (page) {
       case Page::Home: {
-        const Page pages[] = {Page::Days, Page::Tasks, Page::Deck, Page::Focus, Page::News};
-        if (i < 5) show(pages[i]);
-        else if (i == 5) { running = false; activityManager.goToSettings(); }
+        const Page pages[] = {Page::Days, Page::Tasks, Page::Focus};
+        if (i < 3) show(pages[i]);
+        else if (i == 3) { running = false; activityManager.goToSettings(); }
         return;
       }
       case Page::Tasks:
@@ -419,8 +417,8 @@ class PiccoProductivity final : public UiListActivity {
  public:
   PiccoProductivity(GfxRenderer& r, MappedInputManager& m, int initial = -1)
       : UiListActivity("PiccoProductivity", r, m) {
-    const Page pages[] = {Page::Days, Page::Tasks, Page::Deck, Page::Focus, Page::News};
-    if (initial >= 0 && initial < 5) entryPage = page = pages[initial];
+    const Page pages[] = {Page::Days, Page::Tasks, Page::Focus};
+    if (initial >= 0 && initial < 3) entryPage = page = pages[initial];
   }
   void onEnter() override { reload(); UiListActivity::onEnter(); refresh(); }
   bool preventAutoSleep() override { return running; }
