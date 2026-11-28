@@ -23,6 +23,7 @@ class PiccoProductivity final : public UiListActivity {
     std::string label, value;
   };
   Page page = Page::Home;
+  Page entryPage = Page::Home;
   std::vector<Row> rows;
   std::vector<freeink::ui::ListItem> items;
   Lines tasks, cards, lessons, news;
@@ -411,12 +412,16 @@ class PiccoProductivity final : public UiListActivity {
       case Page::Lesson: show(Page::Day); return;
       case Page::Day: show(Page::Days); return;
       case Page::Article: show(Page::News); return;
-      default: show(Page::Home); return;
+      default: if (page == entryPage) { running = false; finish(); } else show(Page::Home); return;
     }
   }
 
  public:
-  PiccoProductivity(GfxRenderer& r, MappedInputManager& m) : UiListActivity("PiccoProductivity", r, m) {}
+  PiccoProductivity(GfxRenderer& r, MappedInputManager& m, int initial = -1)
+      : UiListActivity("PiccoProductivity", r, m) {
+    const Page pages[] = {Page::Days, Page::Tasks, Page::Deck, Page::Focus, Page::News};
+    if (initial >= 0 && initial < 5) entryPage = page = pages[initial];
+  }
   void onEnter() override { reload(); UiListActivity::onEnter(); refresh(); }
   bool preventAutoSleep() override { return running; }
   void loop() override {
